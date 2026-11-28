@@ -1,7 +1,7 @@
 import { type } from "arktype";
 import { describe, expect, expectTypeOf, test, vi } from "vitest";
 import { createEnv } from "../src/index.ts";
-import { uploadthing } from "../src/presets-arktype.ts";
+import { neonVercel, uploadthing } from "../src/presets-arktype.ts";
 
 function ignoreErrors(cb: () => void) {
   try {
@@ -803,4 +803,60 @@ test("with built-in preset", () => {
 
   expect(env.FOO).toBe("bar");
   expect(env.UPLOADTHING_TOKEN).toBe("token");
+});
+
+describe("neonVercel preset", () => {
+  test("accepts plain database name in POSTGRES_DATABASE and valid URL in POSTGRES_URL", () => {
+    const prevDatabaseUrl = process.env.DATABASE_URL;
+    const prevPostgresUrl = process.env.POSTGRES_URL;
+    const prevPostgresDatabase = process.env.POSTGRES_DATABASE;
+
+    try {
+      process.env.DATABASE_URL = "postgresql://user:pass@ep-x.us-east-2.aws.neon.tech/neondb";
+      process.env.POSTGRES_URL = "postgresql://user:pass@ep-x.us-east-2.aws.neon.tech/neondb";
+      process.env.POSTGRES_DATABASE = "neondb";
+
+      const env = neonVercel();
+      expect(env.POSTGRES_DATABASE).toBe("neondb");
+      expect(env.POSTGRES_URL).toBe("postgresql://user:pass@ep-x.us-east-2.aws.neon.tech/neondb");
+    } finally {
+      if (prevDatabaseUrl === undefined) delete process.env.DATABASE_URL;
+      else process.env.DATABASE_URL = prevDatabaseUrl;
+      if (prevPostgresUrl === undefined) delete process.env.POSTGRES_URL;
+      else process.env.POSTGRES_URL = prevPostgresUrl;
+      if (prevPostgresDatabase === undefined) delete process.env.POSTGRES_DATABASE;
+      else process.env.POSTGRES_DATABASE = prevPostgresDatabase;
+    }
+  });
+
+  test("rejects malformed POSTGRES_URL", () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    const prevDatabaseUrl = process.env.DATABASE_URL;
+    const prevPostgresUrl = process.env.POSTGRES_URL;
+    const prevPostgresDatabase = process.env.POSTGRES_DATABASE;
+
+    try {
+      process.env.DATABASE_URL = "postgresql://user:pass@ep-x.us-east-2.aws.neon.tech/neondb";
+      process.env.POSTGRES_URL = "not-a-url";
+      process.env.POSTGRES_DATABASE = "neondb";
+
+      expect(() => neonVercel()).toThrow("Invalid environment variables");
+      expect(consoleError).toHaveBeenCalledWith(
+        "❌ Invalid environment variables:",
+        expect.arrayContaining([
+          expect.objectContaining({
+            path: ["POSTGRES_URL"],
+          }),
+        ]),
+      );
+    } finally {
+      consoleError.mockRestore();
+      if (prevDatabaseUrl === undefined) delete process.env.DATABASE_URL;
+      else process.env.DATABASE_URL = prevDatabaseUrl;
+      if (prevPostgresUrl === undefined) delete process.env.POSTGRES_URL;
+      else process.env.POSTGRES_URL = prevPostgresUrl;
+      if (prevPostgresDatabase === undefined) delete process.env.POSTGRES_DATABASE;
+      else process.env.POSTGRES_DATABASE = prevPostgresDatabase;
+    }
+  });
 });
